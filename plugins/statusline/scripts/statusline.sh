@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Claude Code status line (Nerd Font icons, terminal palette colors).
 #   line 1: directory (Ctrl+click opens Explorer) ............ git branch + status (Ctrl+click opens GitHub)
-#   line 2: model · effort │ context meter + token count
+#   line 2: model · effort │ context meter + tokens/compaction threshold
 #   line 3: account │ 5-hour usage meter + reset │ 7-day usage meter + reset
 # Process launches cost ~100ms+ each under Git Bash, so everything except jq and
 # git status uses bash builtins, and helpers assign to variables instead of $(...).
@@ -23,7 +23,9 @@ eval "$(jq -rb '@sh "
   effort=\(.effort.level // "")
   ctx=\(.context_window.used_percentage // "")
   ctx_tok=\(.context_window.total_input_tokens // 0)
-  ctx_size=\(.context_window.context_window_size // 0)
+  model_id=\(.model.id // "")
+  compact_at=\(.context_window | if (.used_percentage // 0) >= 25 and (.total_input_tokens // 0) > 0
+    then .total_input_tokens * 100 / .used_percentage / 25000 | round * 25000 else "" end)
   five=\(.rate_limits.five_hour.used_percentage // "")
   five_reset=\(.rate_limits.five_hour.resets_at // "")
   week=\(.rate_limits.seven_day.used_percentage // "")
@@ -235,14 +237,24 @@ fi
 line2="${MAGENTA}${I_MODEL} ${BOLD}${model}${RST}"
 [ -n "$effort" ] && line2+="  ${YELLOW}${I_EFFORT} ${effort}${RST}"
 
-# context: green <15%, yellow <25%, red from 25% up
+# context: percent to auto-compaction; color by tokens: green <150k, yellow <250k, red from 250k.
+# The compaction window isn't in the input: derive it from tokens / used_percentage once that's
+# >= 25% (precise enough to snap to 25k), and remember it per model for early in a session.
 if [ -n "$ctx" ]; then
   c=${ctx%.*}
-  color_for col "$c" 15 25
+  color_for col $(( ctx_tok / 1000 )) 150 250
   bar b "$c" "$col"
   tokens used "$ctx_tok"
   line2+="${SEP}${CYAN}${I_CTX} ${RST}${b} ${col}${BOLD}${c}${NOBOLD}%${RST} ${GRAY}${used}"
-  (( ctx_size > 0 )) && { tokens size "$ctx_size"; line2+="/${size}"; }
+  thr_cache="$cache_dir/compact-${model_id//[^a-zA-Z0-9]/_}" old=""
+  if [ -n "$compact_at" ]; then
+    [ -f "$thr_cache" ] && read -r old < "$thr_cache"
+    [ "$old" != "$compact_at" ] && printf '%s\n' "$compact_at" > "$thr_cache"
+  elif [ -f "$thr_cache" ]; then
+    read -r compact_at < "$thr_cache"
+    [[ $compact_at =~ ^[0-9]+$ ]] || compact_at=""
+  fi
+  [ -n "$compact_at" ] && { tokens size "$compact_at"; line2+="/${size}"; }
   line2+="${RST}"
 fi
 

@@ -55,12 +55,12 @@ A three-line status line drawn with Nerd Font icons in your terminal's own color
 
 ```
   ~/projects/my-app                                           main 
-󰚩 Opus 5.5  󰓅 medium │ 󰍛 ━━──────── 18% 182k/1M
+󰚩 Opus 5.5  󰓅 medium │ 󰍛 ━━━━━───── 46% 182k/400k
  you │  5h ━━━━────── 35% 󰑓 3:10pm 3h07m │  7d 2% 󰑓 Sun 6pm 6d5h
 ```
 
 1. Directory and git branch with its status. Both are links: Ctrl+click opens the folder or the repository on GitHub.
-2. Model, effort level, and how full the context window is.
+2. Model, effort level, and how close the context is to auto-compaction: tokens against the compaction threshold, colored by tokens used (yellow from 150k, red from 250k). The threshold appears once the context is 25% of the way there, and from the start in later sessions with the same model.
 3. Signed-in account, then your 5-hour and 7-day usage limits with when each resets.
 
 ```
