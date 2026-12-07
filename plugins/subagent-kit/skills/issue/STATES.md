@@ -2,7 +2,7 @@
 
 `SKILL.md` section 0 sends an issue here when its state label is not `ready-for-agent`. Follow the section for its state.
 
-These paths work from the main checkout and need no worktree. They read code, edit the issue and post comments, and change no files in the repository. The one exception is an ADR or another file the outcome has to put in the repository: write it in the issue's worktree and ship it through `SKILL.md` sections 1, 3 and 4. Put `Closes #<n>` in that PR only when the PR finishes the issue; otherwise use `Refs #<n>`. Sections 1 and 3 assign the issue, which `/subagent-kit:next` then shows as in flight until the PR merges.
+These paths work from the main checkout and need no worktree. They read code, edit the issue and post comments, and change no files in the repository. The one exception is an ADR or another file the outcome has to put in the repository: write it in the issue's worktree and ship it through `SKILL.md` sections 1, 3 and 4. Put `Closes #<n>` in that PR only when the PR finishes the issue; otherwise use `Refs #<n>`. Sections 1 and 3 assign the issue, which `/subagent-kit:survey-issues` then shows as in flight until the PR merges.
 
 ## Rules for every path
 
@@ -18,7 +18,7 @@ These paths work from the main checkout and need no worktree. They read code, ed
   | `ready-for-human` | Needs a person's hands: access, credentials, a UI, production | `Waiting on:` |
 
   `waiting` goes beside a state label when the issue waits on a date or an outside event, with a `Not before: YYYY-MM-DD` or `Waiting on:` line. Don't add `blocked` or `wontfix`: a blocker is a native "blocked by" link (`bash <this skill's base directory>/../grill/scripts/link.sh blocked-by <issue> <blocker>`), and an issue that won't be done is closed with `gh issue close <n> --reason "not planned"` and a comment saying why.
-- **Next-step lines.** Each sits alone on a line at the left margin of the body, because `/subagent-kit:next` reads it there and shows it. Keep it to one line naming who or what, such as `Decision: whether to sync deletes, or only creates and updates`.
+- **Next-step lines.** Each sits alone on a line at the left margin of the body, because `/subagent-kit:survey-issues` reads it there and shows it. Keep it to one line naming who or what, such as `Decision: whether to sync deletes, or only creates and updates`.
 - **Editing the body.** Fetch it with `gh issue view <n> --json body -q .body`, write the new body to a file in your scratchpad and run `gh issue edit <n> --body-file <file>`. Keep the reporter's text. Add or replace sections below it, such as `## Acceptance criteria`, and add a `Files:` line naming the directories or modules it touches when you know them. Never put file paths or code elsewhere in the body.
 - **Moving it on.** Change labels in one call, such as `gh issue edit <n> --remove-label needs-triage --add-label ready-for-agent`, and remove the old next-step line once it no longer applies. Every path ends by saying the issue's new state and the command to run next, if any, such as `/subagent-kit:issue <n>`.
 - **Comments.** Post them with `gh issue comment <n> --body-file <file>`. Never put secrets, tokens or customer data in an issue.
@@ -28,7 +28,7 @@ These paths work from the main checkout and need no worktree. They read code, ed
 
 Also the path for an issue with no state label or with more than one.
 
-1. Read the issue and its comments against the code. Use `scoper` as DELEGATION.md says when the area is unfamiliar. Check the open queue with `bash <this skill's base directory>/../next/scripts/next.sh` for duplicates and for issues that block this one or that it blocks.
+1. Read the issue and its comments against the code. Use `scoper` as DELEGATION.md says when the area is unfamiliar. Check the open queue with `bash <this skill's base directory>/../survey-issues/scripts/survey.sh` for duplicates and for issues that block this one or that it blocks.
 2. If it duplicates an open issue, comment with a link and close it with `--reason "not planned"`. If it is already done, comment with the evidence and close it as completed.
 3. Write the acceptance criteria into the body: concrete, checkable, each with the check that proves it.
 4. If it won't fit one agent session, including its own verification, split it. Draft the slices by `/subagent-kit:grill` phase 3's rules (read that section of `<this skill's base directory>/../grill/SKILL.md`), show me the breakdown and publish only once I approve, as that file's phase 4 says. Make each one a sub-issue with `link.sh sub <n> <child>`. This issue becomes their epic: remove its state label.

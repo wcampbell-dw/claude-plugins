@@ -169,8 +169,8 @@ remove() {
   echo "removed worktree $arg and deleted local branch '$branch'"
 }
 
-# Deletes a local branch the way `remove` step 10 does, for the lower branches of an /issue
-# queue: `remove` deletes only the branch its worktree has checked out.
+# Deletes a local branch the way `remove` step 10 does, for the lower branches of a
+# stack: `remove` deletes only the branch its worktree has checked out.
 branch() {
   local name=$1 err
   git show-ref --verify --quiet "refs/heads/$name" || { echo "no local branch '$name'; nothing to do"; return 0; }

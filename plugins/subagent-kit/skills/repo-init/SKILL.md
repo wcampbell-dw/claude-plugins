@@ -46,7 +46,7 @@ Run `repo-init.sh labels`. It creates the standard labels that are missing and l
 | `ready-for-human` | Needs a person's hands: access, credentials, a UI, production | Does the agent's part and writes a runbook, or checks my work |
 | `waiting` | Goes beside a state label: waiting on a date or an outside event, with a `Not before: YYYY-MM-DD` or `Waiting on:` line in the body | Checks the condition first |
 
-Every open issue gets exactly one of the first six, except an epic (an issue with sub-issues), which gets none. `/subagent-kit:next` reads these labels, the issue's native "blocked by" links, its parent and sub-issues, and its open PRs.
+Every open issue gets exactly one of the first six, except an epic (an issue with sub-issues), which gets none. `/subagent-kit:survey-issues` reads these labels, the issue's native "blocked by" links, its parent and sub-issues, and its open PRs.
 
 The script creates no `blocked` or `wontfix` label: dependencies belong in GitHub's "blocked by" field, and an issue that won't be done is closed as "not planned". It leaves them alone where a repository already has them. It never edits an existing label, so a repository set up before `needs-research` and `needs-decision` existed gets those two and keeps its older descriptions on the rest; say so when the output shows `kept` for them.
 
