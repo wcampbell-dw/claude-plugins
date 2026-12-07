@@ -1,6 +1,6 @@
 ---
 name: repo-init
-description: Set up this repository for the issue workflow: a GitHub repo with an origin remote (private by default), the standard triage labels, squash-only merges, a workflow that closes issues when a PR merges into a non-default branch, a pull request template, LF line endings on Windows and a CLAUDE.md from /init, then commit the new files as a PR (or as the first commit of a new repository).
+description: Set up this repository for the issue workflow: a GitHub repo with an origin remote (private by default), the standard triage labels, all three merge methods (rebase preferred), a workflow that closes issues when a PR merges into a non-default branch, a pull request template, LF line endings on Windows and a CLAUDE.md from /init, then commit the new files as a PR (or as the first commit of a new repository).
 disable-model-invocation: true
 ---
 
@@ -12,7 +12,7 @@ All steps run through `bash <this skill's base directory>/scripts/repo-init.sh <
 
 ## 1. Look first
 
-Run `repo-init.sh status`. It prints `key=value` lines: `git`, `commits`, `branch`, `origin`, `workflow`, `pr_template`, `claude_md`, `other_files`, `uncommitted`, `os`, `gitattributes`, `crlf_files`, `gh`, `repo`, `remote_default`, `setup_pr`, `labels_missing`, `squash_only`, `delete_branch_on_merge`, `visibility`.
+Run `repo-init.sh status`. It prints `key=value` lines: `git`, `commits`, `branch`, `origin`, `workflow`, `pr_template`, `claude_md`, `other_files`, `uncommitted`, `os`, `gitattributes`, `crlf_files`, `gh`, `repo`, `remote_default`, `setup_pr`, `labels_missing`, `all_merge_methods`, `delete_branch_on_merge`, `visibility`.
 
 - `git=no`: ask me whether to run `git init`. Do it only on a yes, then run `status` again.
 - `gh=unavailable`: stop and tell me to install the `gh` CLI and run `gh auth login`.
@@ -52,7 +52,7 @@ The script creates no `blocked` or `wontfix` label: dependencies belong in GitHu
 
 ## 4. Merge settings
 
-Ask me once whether to allow only squash merges and delete merged branches (recommended; it needs admin rights on the repository). On a yes, run `repo-init.sh merge-settings`. Skip when `status` already shows `squash_only=true` and `delete_branch_on_merge=true`.
+Ask me once whether to allow rebase, squash and merge-commit merges and delete merged branches (recommended; it needs admin rights on the repository). I merge with rebase & merge by default, and `/subagent-kit:merge-doctor` plans merges that way. On a yes, run `repo-init.sh merge-settings`. Skip when `status` already shows `all_merge_methods=true` and `delete_branch_on_merge=true`.
 
 ## 5. Auto-close workflow
 
@@ -64,7 +64,7 @@ It leaves the new file uncommitted for step 9. It takes effect once it is on the
 
 Run `repo-init.sh pr-template`. It copies `templates/pull_request_template.md` to `.github/pull_request_template.md` unless GitHub already has a template for this repository (`pr_template` in `status` names it). It never overwrites or adds a second template.
 
-The template has a `## Summary` that starts with why the change was made, a `## Verification` that lists each check and its result and says what is not checked yet, optional `Known limits` and `Stack` sections, and the `Closes #` line. Its guidance is in HTML comments. Squash merges use the PR body as the commit message, so whoever fills in the template deletes the comments.
+The template has a `## Summary` that starts with why the change was made, a `## Verification` that lists each check and its result and says what is not checked yet, optional `Known limits` and `Stack` sections, and the `Closes #` line. Its guidance is in HTML comments. A squash merge uses the PR body as the commit message, so whoever fills in the template deletes the comments.
 
 The file is left uncommitted for step 9, like the workflow.
 
