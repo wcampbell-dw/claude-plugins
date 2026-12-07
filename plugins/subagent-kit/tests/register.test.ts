@@ -204,13 +204,16 @@ test('leaves other agents and the main loop alone', async ($, on) => {
 for (const [prompt, title] of [
   ['/subagent-kit:issue 42', 'issue-42'],
   ['/issue 42', 'issue-42'],
-  ['  /subagent-kit:issue 13 14 ', 'issue-13-14'],
-  ['/subagent-kit:issue 13,14', 'issue-13-14'],
+  ['  /subagent-kit:issue 42 ', 'issue-42'],
+  ['/subagent-kit:issue 13 14', undefined],
+  ['/subagent-kit:issue 13,14', undefined],
   ['/subagent-kit:issue #42', 'issue-42'],
+  ['/subagent-kit:issue 42 --swarm 20261207-101500', 'issue-42'],
+  ['/subagent-kit:issue 42 --swarm', undefined],
   ['/subagent-kit:issue 42 please', undefined],
   ['/subagent-kit:issue', undefined],
   ['/subagent-kit:issue abc', undefined],
-  ['/subagent-kit:next', undefined],
+  ['/subagent-kit:survey-issues', undefined],
   ['fix issue 42', undefined],
 ] as const) {
   test(`titles ${JSON.stringify(prompt)} as ${title}`, async () => {

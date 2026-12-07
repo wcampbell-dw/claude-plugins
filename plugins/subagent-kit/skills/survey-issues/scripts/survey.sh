@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Work-queue report for the /subagent-kit:next skill. Read-only: it only queries GitHub.
-#   next.sh          print the report as text
-#   next.sh --json   print the same data as JSON
+# Work-queue report for the /subagent-kit:survey-issues skill. Read-only: it only queries GitHub.
+#   survey.sh          print the report as text
+#   survey.sh --json   print the same data as JSON
 # Run it anywhere inside the repository. Set GH_REPO=owner/name to look at another one.
 set -u
 
-fail() { echo "next.sh: $*" >&2; exit 1; }
+fail() { echo "survey.sh:$*" >&2; exit 1; }
 
 format=text
 case ${1:-} in
@@ -72,7 +72,7 @@ fi
 #   in_flight  has an open PR (named by a closing keyword, or from a branch called issue-<n>-...),
 #              a local worktree or a branch on GitHub named for it (a session is working on it),
 #              or, when it would otherwise be ready, an assignee (/issue assigns before it starts,
-#              and a queue assigns every issue up front)
+#              and an /issue-swarm run assigns every issue it plans up front)
 #   blocked    has an open "blocked by" issue
 #   waiting    labeled waiting or blocked, or carries a "Not before:" date still ahead
 #   triage     labeled needs-triage or needs-info

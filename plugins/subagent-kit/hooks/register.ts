@@ -168,11 +168,12 @@ export const judgeShipperCommand = (command: string): string | undefined => {
   return `\`${[program, args[0]].filter(Boolean).join(' ')}\` is not one of them`
 }
 
-// The session title for a prompt that starts /subagent-kit:issue: `issue-42`, or `issue-13-14`
-// for a queue, the name /dispatch gives its sessions. Undefined for any other prompt.
+// The session title for a prompt that starts /subagent-kit:issue with one issue number, as
+// `issue-42`, optionally followed by `--swarm <run-id>`. /issue-swarm starts its sessions with
+// `-n issue-<n>` anyway; this covers the ones typed by hand. Undefined for any other prompt.
 export const issueTitle = (prompt: string): string | undefined => {
-  const m = /^\/(?:subagent-kit:)?issue\s+(#?\d+(?:[\s,]+#?\d+)*)$/.exec(prompt.trim())
-  return m ? `issue-${m[1].replace(/#/g, '').split(/[\s,]+/).join('-')}` : undefined
+  const m = /^\/(?:subagent-kit:)?issue\s+#?(\d+)(?:\s+--swarm\s+[A-Za-z0-9._-]+)?$/.exec(prompt.trim())
+  return m ? `issue-${m[1]}` : undefined
 }
 
 // Whether the loop is a shipper's: one seen starting, or one the agent list names.

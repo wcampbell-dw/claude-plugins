@@ -1,6 +1,6 @@
 ---
 name: grill
-description: Grill me about a plan until we share an understanding, then publish it as GitHub issues that /next and /issue can run: session-sized, with blockers, parent, files, verification and who works each.
+description: Grill me about a plan until we share an understanding, then publish it as GitHub issues that /survey-issues and /issue can run: session-sized, with blockers, parent, files, verification and who works each.
 disable-model-invocation: true
 argument-hint: "[topic, or an issue number to break down]"
 ---
@@ -11,7 +11,7 @@ Interview me relentlessly until we share an understanding, then publish the resu
 
 ## 1. Orient
 
-- Run `bash <this skill's base directory>/../next/scripts/next.sh` to see what is already open. New issues must fit around it: link to existing issues that block or overlap the new work, never duplicate them. If it fails because there is no GitHub remote, carry on and say the publish phase needs `/subagent-kit:repo-init` first.
+- Run `bash <this skill's base directory>/../survey-issues/scripts/survey.sh` to see what is already open. New issues must fit around it: link to existing issues that block or overlap the new work, never duplicate them. If it fails because there is no GitHub remote, carry on and say the publish phase needs `/subagent-kit:repo-init` first.
 - If `$ARGUMENTS` is an issue number, read it with `gh issue view <n> --json number,title,state,body,comments,labels` and its sub-issues with `gh api repos/{owner}/{repo}/issues/<n>/sub_issues`. A parent's body is often only a summary.
 - Read the project's glossary (`CONTEXT.md` or `GLOSSARY.md`) and the ADRs in the area, and use their words.
 - Finding facts is your job, not mine. Send a `scoper` agent to find where code lives, what tests exist and what conventions apply, and don't ask me what you can look up. Don't wait for it: ask the questions that don't depend on its answer now.
@@ -92,7 +92,7 @@ Create issues in dependency order, blockers first, so each can reference real nu
    Waiting on: <for needs-info, ready-for-human or waiting: who or what, and for what>
    ```
 
-   These lines each sit alone on a line starting at the left margin, because `/subagent-kit:next` and `/subagent-kit:issue` read them there. Keep only the ones that apply: `Not before:` only with a date, `Files:` never on an epic, and the one next-step line its state calls for (an issue with `waiting` and a state that has its own line gets both). Don't put `Closes` in an issue.
+   These lines each sit alone on a line starting at the left margin, because `/subagent-kit:survey-issues` and `/subagent-kit:issue` read them there. Keep only the ones that apply: `Not before:` only with a date, `Files:` never on an epic, and the one next-step line its state calls for (an issue with `waiting` and a state that has its own line gets both). Don't put `Closes` in an issue.
 2. Labels: the issue's state label on every issue that is not an epic; add `waiting` when it has a `Not before:` date or waits on an outside event. An epic gets no state label. Don't use `blocked` (that is a native link) or `wontfix`.
 3. Links, with `bash <this skill's base directory>/scripts/link.sh`:
    - `link.sh sub <parent> <child>` makes `<child>` a sub-issue of `<parent>`, for the epic and for an issue I named as the source.
@@ -101,6 +101,6 @@ Create issues in dependency order, blockers first, so each can reference real nu
 
 ## 5. Check
 
-Run `next.sh` again. Every new issue must land where I expect: no blockers in Ready now, blocked ones in Blocked with the right blockers, `ready-for-human` and `needs-decision` ones in For a human, `needs-research` ones in Research, `needs-info` ones in Needs triage, dated ones in Waiting, the epic in Epics. Fix any that don't (a missing edge or label), then give me a table: number, title, link, bucket. Finish with the first issue I should run, as a command like `/subagent-kit:issue 42`.
+Run `survey.sh` again. Every new issue must land where I expect: no blockers in Ready now, blocked ones in Blocked with the right blockers, `ready-for-human` and `needs-decision` ones in For a human, `needs-research` ones in Research, `needs-info` ones in Needs triage, dated ones in Waiting, the epic in Epics. Fix any that don't (a missing edge or label), then give me a table: number, title, link, bucket. Finish with the first issue I should run, as a command like `/subagent-kit:issue 42`.
 
 Don't start any of the work.
