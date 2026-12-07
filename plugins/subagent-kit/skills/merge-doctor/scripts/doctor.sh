@@ -74,6 +74,8 @@ pr_ref() { git rev-parse -q --verify "refs/merge-doctor/$1^{commit}" 2>/dev/null
 
 # Files each PR changes, against its merge base with its base branch.
 declare -A files
+# PRs that conflict with their own base: a test merge against them fails for that reason alone.
+declare -A dirty
 
 # Conflicting paths of a test merge of $1 and $2 (commits); empty and exit 0 when clean.
 conflicts() {
@@ -123,7 +125,7 @@ while IFS=$'\t' read -r n base head cross; do
     c=$(conflicts "$b" "$h"); rc=$?
     case $rc in
       0) cs="clean" ;;
-      1) cs="CONFLICTS: $c" ;;
+      1) cs="CONFLICTS: $c"; dirty[$n]=1 ;;
       *) cs="test merge failed" ;;
     esac
     echo "  local: $behind behind / $ahead ahead of $base  rebaseable=$rebaseable  merge with base: $cs"
@@ -142,20 +144,29 @@ while IFS=$'\t' read -r n base head cross; do
   echo
 done <<<"$prs"
 
-# Pairs of PRs on the same base, neither stacked on the other, that change the same files: merging
-# one changes what the other merges onto.
-echo "overlaps between PRs on the same base:"
+# Pairs of PRs that change the same files and aren't in one stack (neither head contains the
+# other): merging one changes what the other merges onto. PRs on different bases count too, as a
+# PR on the default branch and one higher up a stack land on the same branch in the end.
+echo "overlaps between PRs:"
 found=0
 mapfile -t rows <<<"$prs"
 for ((i = 0; i < ${#rows[@]}; i++)); do
   IFS=$'\t' read -r n1 b1 h1 _ <<<"${rows[i]}"
   for ((j = i + 1; j < ${#rows[@]}; j++)); do
     IFS=$'\t' read -r n2 b2 h2 _ <<<"${rows[j]}"
-    [ "$b1" = "$b2" ] || continue
     [ -n "${files[$n1]:-}" ] && [ -n "${files[$n2]:-}" ] || continue
+    if [ "$b1" != "$b2" ]; then
+      git merge-base --is-ancestor "refs/merge-doctor/$n1" "refs/merge-doctor/$n2" 2>/dev/null && continue
+      git merge-base --is-ancestor "refs/merge-doctor/$n2" "refs/merge-doctor/$n1" 2>/dev/null && continue
+    fi
     shared=$(comm -12 <(printf '%s\n' "${files[$n1]}") <(printf '%s\n' "${files[$n2]}") | paste -sd' ')
     [ -n "$shared" ] || continue
     found=1
+    if [ -n "${dirty[$n1]:-}${dirty[$n2]:-}" ]; then
+      stale=$( { [ -n "${dirty[$n1]:-}" ] && echo "#$n1"; [ -n "${dirty[$n2]:-}" ] && echo "#$n2"; } | paste -sd' ')
+      echo "  #$n1 x #$n2  shared: $shared  ->  unknown until $stale is rebased onto its base"
+      continue
+    fi
     c=$(conflicts "refs/merge-doctor/$n1" "refs/merge-doctor/$n2"); rc=$?
     case $rc in
       0) cs="merge clean" ;;
