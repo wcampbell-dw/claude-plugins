@@ -1,10 +1,19 @@
 ---
 name: merge-doctor
-description: Work out the order to merge this repository's open PRs, which need a rebase or a conflict fix first and which need something else (checks, review, a draft finished), then on my yes rebase and fix the PR branches. Prefers rebase & merge. Never merges.
+description: Work out the order to merge this repository's open PRs, which need a rebase or a conflict fix first and which need something else (checks, review, a draft finished), then on my yes rebase and fix the PR branches. With stack, chains the ready PRs into one gh-stack stack, conflicts settled up front, that lands with a single gh stack merge. Prefers rebase & merge. Never merges.
+argument-hint: "[stack]"
 disable-model-invocation: true
 ---
 
+Arguments: `$ARGUMENTS`
+
 Diagnose the open pull requests, plan the order they merge in, and, once I say yes, rebase their branches and settle conflicts so the plan can run. Never merge a PR, approve one, or post review comments: I run the merges myself from the commands you give.
+
+**Next steps and questions.** Two different things:
+- **Suggesting what to do next** after a report (fix the branches, build a stack, run a merge): don't ask and don't use `AskUserQuestion`. End the message with one line, `Next: <exact text I would type>`, and nothing after it, so Claude Code offers it as the grayed prompt suggestion I accept with →. Make it the single most useful step, typed as I would type it: `rebase #57`, `/subagent-kit:merge-doctor stack`, or a merge as a shell command, `! gh pr merge 57 --rebase`. My typing it is my yes.
+- **Clarifying something I've told you to do**, such as building a stack or rebasing a branch, when you can't go on without my choice: use the `AskUserQuestion` tool, never a question in text. Make each question stand on its own (name the PRs), put the option you recommend first, and put every open choice into one call.
+
+With no argument, do sections 1 to 4: each PR is fixed against its base as it is now, so PRs that conflict with each other need a run after each merge. With `stack`, do sections 1 and 2, then "Stack" at the end instead of 3 and 4: the ready PRs are chained into one stack with every conflict settled against the PR below it, so the whole set lands with one `gh stack merge`.
 
 ## Merge method
 
@@ -51,15 +60,16 @@ Keep it tight. In order:
 1. **Merge order**, numbered, each line with the PR, one phrase on why it goes there, and the command: `gh pr merge 12 --rebase`. Mark the step after which `/subagent-kit:merge-doctor` should run again (after a stack bottom merges, or before a PR that conflicts with one merged earlier).
 2. **Fix now:** the PRs step 4 would rebase or fix, and what each needs: `rebase onto main, conflict in src/x.ts (both sides edit parse())`, `retarget to main and rebase --onto past #9's old commits`.
 3. **Waiting on someone:** the PRs in group 3 and what each needs.
-4. **Hygiene**, one line each and only when true: a PR whose base branch is gone; a stack not linked in gh-stack; delete_branch_on_merge off while stacks exist (merged bottoms then keep their PRs above pointed at a dead branch); PRs older than 30 days with no activity.
+4. **Land it in one go**, only when two or more PRs can merge and at least one pair conflicts: say `/subagent-kit:merge-doctor stack` would chain them so one merge command lands them all.
+5. **Hygiene**, one line each and only when true: a PR whose base branch is gone; a stack not linked in gh-stack; delete_branch_on_merge off while stacks exist (merged bottoms then keep their PRs above pointed at a dead branch); PRs older than 30 days with no activity.
 
-Then ask once whether to do the **Fix now** list. If it is empty, stop after the report.
+End with the `Next:` line. Pick, in order: `/subagent-kit:merge-doctor stack` when item 4 applies; else the **Fix now** list as `rebase #<n> #<m>`; else the first merge command, `! gh pr merge <n> --rebase`. If my reply asks for the fixes, do section 4 for the PRs it names. A PR whose branch is checked out in a worktree here is skipped unless my reply names it.
 
 ## 4. Fix the branches (on my yes)
 
 Do the PRs in merge order. For each:
 
-**Skip and say why** when the PR is from a fork (its branch isn't on `origin`: tell me what it needs so I can ask the author); when its branch is checked out in a worktree here (a session may own it: name the worktree and let me decide); or when its author isn't me (`gh api user -q .login`) and I haven't said to touch it.
+**Skip and say why** when the PR is from a fork (its branch isn't on `origin`: tell me what it needs so I can ask the author); when its branch is checked out in a worktree here (a session may own it: unless my reply named it, name the worktree and skip it); or when its author isn't me (`gh api user -q .login`) and I haven't said to touch it.
 
 1. Make a throwaway worktree on the PR head, outside the repository: `git worktree add --detach "$TMPDIR/merge-doctor-<repo>-<n>" refs/merge-doctor/<n>` (`$TEMP` on Windows if `$TMPDIR` is empty). Work there, never in my checkout.
 2. Rebase:
@@ -75,4 +85,25 @@ Do the PRs in merge order. For each:
 
 If a stack is linked with gh-stack and its PRs above the one you rebased are mine, rebase them the same way, bottom up, each onto the one below.
 
-Finish by running `doctor.sh` again and showing the updated merge order with its commands. Never run `gh pr merge` yourself.
+Finish by running `doctor.sh` again and showing the updated merge order with its commands, ending with the `Next:` line for the first merge. Never run `gh pr merge` yourself.
+
+## Stack
+
+Chain the PRs that can merge into one [gh-stack](https://github.com/github/gh-stack) stack, in merge order, each rebased onto the one below it, so a single `gh stack merge` lands them all. Merging stays mine: GitHub merges the stack bottom-up in one all-or-nothing operation, so nothing needs rebasing between merges.
+
+1. Check `gh stack --version`. If it fails, stop and tell me to run `gh extension install github/gh-stack`.
+2. **Pick the members.** From section 2, take the PRs in groups 1 and 2 whose base is the default branch, in the merge order section 2 gives. Leave out, and say why:
+   - group 3 (draft, failing or pending checks, changes requested, review required): a stack ties each PR to everything below it, so one waiting PR would hold up the rest
+   - any PR section 4's "Skip and say why" rule skips
+   - PRs already in a stack (`on top of` or `under` in the report): they land with their own `gh stack merge <top PR>`; list that command too
+   - a PR with an orphaned base: fix it as section 4 says first, then it can join
+
+   With no members, say so and stop. With one, there's nothing to chain: offer section 4 for it if it needs a fix, and give its `gh pr merge` command.
+3. **Show the plan, then ask once with `AskUserQuestion`:** the plan gives the members bottom to top, the PRs left out and why, the conflicts the doctor already sees between members (marking the bookkeeping-only ones as mechanical), and that each PR's diff on GitHub will show only its own change on top of the one below. When a member's branch is checked out in a worktree here, ask in the same call whether to include it.
+4. **Rebase, bottom up**, in one throwaway worktree: `git worktree add --detach "$TMPDIR/merge-doctor-<repo>-stack" refs/merge-doctor/<bottom>` (`$TEMP` on Windows if `$TMPDIR` is empty). For each member, check out its head detached (`git checkout --detach refs/merge-doctor/<n>`) and move its own commits onto the new tip of the member below (the default branch for the bottom one): `git rebase --onto <new tip below> refs/merge-doctor/base/<default>`. Record the new tip with `git rev-parse HEAD`. Settle conflicts as section 4, step 3 says. A member whose rebase you abort drops out: carry on with the next one on the last tip that succeeded, and report it. Push nothing until every member is done.
+5. **Push all at once**, so the stack is never half updated: one `git push --atomic origin` with a `--force-with-lease=refs/heads/<head>:<old head>` and a `<new tip>:refs/heads/<head>` per member, the old head from `git rev-parse refs/merge-doctor/<n>`. If the push is refused, someone pushed meanwhile: nothing was pushed, so leave the PRs as they are and tell me which branch moved.
+6. **Chain the bases:** for each member above the bottom, `gh pr edit <n> --base <head branch of the member below>`. The bottom keeps the default branch.
+7. **Link the stack:** `gh stack link <member PRs, bottom first>`. If it fails, report it: the PRs still chain through their bases, and the link can be run again later.
+8. Remove the worktree with `git worktree remove --force <path>`, run `doctor.sh` again, and check every member now shows its place in the stack and merges cleanly with its base.
+
+Finish with the command that lands it all, `gh stack merge <top PR> --rebase` (or the `use=` method), plus `gh stack merge <pr> --rebase` to land only the stack up to that PR, and `gh stack unstack` to undo the linking. If `delete_branch_on_merge` is off, add that the merged branches stay on GitHub until deleted. End with `Next: ! gh stack merge <top PR> --rebase`. Never run `gh stack merge` or `gh pr merge` yourself.
