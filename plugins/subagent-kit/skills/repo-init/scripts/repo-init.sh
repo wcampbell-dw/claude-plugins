@@ -3,7 +3,7 @@
 #   repo-init.sh status                    print what is and is not set up, as lines of key=value
 #   repo-init.sh create [--public] [name]  create the GitHub repository and add it as origin
 #   repo-init.sh labels                    create the standard labels that are missing
-#   repo-init.sh merge-settings            allow only squash merges and delete merged branches
+#   repo-init.sh merge-settings            allow rebase, squash and merge-commit merges, and delete merged branches
 #   repo-init.sh workflow                  copy the auto-close workflow into .github/workflows
 #   repo-init.sh pr-template               copy the pull request template into .github
 #   repo-init.sh line-endings              write a .gitattributes that keeps LF line endings
@@ -125,7 +125,7 @@ status() {
     printf '%s\n' "$have" | grep -Fxq "$name" || missing+=("$name")
   done
   echo "labels_missing=${missing[*]:-}"
-  gh api "repos/$slug" -q '"squash_only=" + ((.allow_squash_merge and (.allow_merge_commit|not) and (.allow_rebase_merge|not))|tostring), "delete_branch_on_merge=" + (.delete_branch_on_merge|tostring), "visibility=" + .visibility' 2>/dev/null
+  gh api "repos/$slug" -q '"all_merge_methods=" + ((.allow_rebase_merge and .allow_squash_merge and .allow_merge_commit)|tostring), "delete_branch_on_merge=" + (.delete_branch_on_merge|tostring), "visibility=" + .visibility' 2>/dev/null
 }
 
 create() {
@@ -169,10 +169,10 @@ merge_settings() {
   local slug; slug=$(repo_slug)
   [ -n "$slug" ] || fail "no GitHub repository for this folder (run: repo-init.sh create)"
   gh api -X PATCH "repos/$slug" \
-    -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false \
+    -F allow_rebase_merge=true -F allow_squash_merge=true -F allow_merge_commit=true \
     -F delete_branch_on_merge=true -F squash_merge_commit_title=PR_TITLE -F squash_merge_commit_message=PR_BODY \
     >/dev/null || fail "could not update $slug (repository admin rights needed)"
-  echo "$slug: squash merges only, merged branches deleted"
+  echo "$slug: rebase, squash and merge-commit merges allowed, merged branches deleted"
 }
 
 workflow() {
