@@ -7,18 +7,20 @@
 #                                        (asking: waiting for my answer; wait-prev keeps waiting through it)
 #   swarm.sh show <run> [<n>]            print the run, or where issue n sits in its chain, as JSON
 #   swarm.sh list                        one line per run, newest first
+#   swarm.sh dump                        the newest 20 runs as a JSON array, newest first
+#   swarm.sh resume <run> <n>            restart the dead sessions of the chain that holds issue n
 #   swarm.sh handoff <run> <n>           from issue n's worktree: make the next issue's worktree, launch it
 #   swarm.sh wait-prev <run> <n> [--timeout <seconds>]   wait until the previous issue ships (or is done) or stops
 #
 # A plan file is {"chains": [[12,14],[15]], "plugin_dir": "<abs path>" | null}: issues in a chain run
 # in order, chains run in parallel. State lives in <git common dir>/subagent-kit/swarm/<run>/:
 # plan.json and one <n>.json per issue, so sessions running at once never write the same file.
-# Env: SWARM_CLAUDE (the claude command, for tests), SWARM_POLL (wait-prev poll seconds, default 30),
+# Env: SWARM_CLAUDE (the claude command, for tests; SESSIONS_CLAUDE sets the one that lists sessions), SWARM_POLL (wait-prev poll seconds, default 30),
 # SWARM_START_DELAY (seconds between launches in start, default 5).
 set -u
 
 usage() {
-  echo "usage: ${0##*/} new <plan-file> | start <run> | set <run> <n> key=value... | show <run> [<n>] | list | handoff <run> <n> | wait-prev <run> <n> [--timeout <seconds>]" >&2
+  echo "usage: ${0##*/} new <plan-file> | start <run> | set <run> <n> key=value... | show <run> [<n>] | list | dump | resume <run> <n> | handoff <run> <n> | wait-prev <run> <n> [--timeout <seconds>]" >&2
   exit 2
 }
 
@@ -222,8 +224,109 @@ cmd_list() {
   [ $any -eq 1 ] || echo "no swarm runs"
 }
 
+cmd_dump() {
+  [ $# -eq 0 ] || usage
+  local i count=0 runs=() d
+  for d in "$state"/*/; do [ -f "${d}plan.json" ] && runs+=("${d%/}"); done
+  for ((i = ${#runs[@]} - 1; i >= 0 && count < 20; i--)); do
+    count=$((count + 1))
+    dir=${runs[i]}
+    run_json
+  done | jq -s .
+}
+
 slugify() {
   printf '%s' "$1" | tr -d '\r' | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9][^a-z0-9]*/-/g; s/^-//; s/-$//' | cut -c1-40 | sed 's/-$//'
+}
+
+# Makes issue $1's branch and worktree at commit $2. Sets $branch and $wt.
+make_worktree() {
+  local n=$1 commit=$2 title slug
+  title=$(gh issue view "$n" --json title -q .title) || fail "could not read the title of #$n with gh"
+  slug=$(slugify "$title")
+  [ -n "$slug" ] || slug=work
+  branch="issue-$n-$slug"
+  wt="$main/.claude/worktrees/issue-$n"
+  if git for-each-ref --format='%(refname)' refs/heads refs/remotes | grep -Eq "^refs/(heads|remotes/[^/]+)/issue-$n-"; then
+    fail "a branch issue-$n-* already exists; look at it first"
+  fi
+  [ ! -e "$wt" ] || fail "$wt already exists; look at it first"
+
+  mkdir -p "$main/.claude/worktrees" || fail "cannot create $main/.claude/worktrees"
+  git -C "$main" worktree add --no-track -b "$branch" "$wt" "$commit" >&2 || fail "git worktree add failed"
+  (cd "$main" && bash "$here/../../issue/scripts/worktree.sh" include "$wt") >&2 || echo "swarm.sh: worktree.sh include failed; worktree left as is" >&2
+}
+
+# Issue $1's branch: the one its session recorded, else a local or origin issue-<n>-* branch.
+find_branch() {
+  local b
+  b=$(jr '.branch // empty' "$dir/$1.json")
+  [ -n "$b" ] || b=$(git for-each-ref --format='%(refname)' refs/heads refs/remotes/origin | tr -d '\r' \
+    | sed -n "s#^refs/heads/\\(issue-$1-.*\\)#\\1#p; s#^refs/remotes/origin/\\(issue-$1-.*\\)#\\1#p" | head -n1)
+  printf '%s' "$b"
+}
+
+cmd_resume() {
+  [ $# -eq 2 ] || usage
+  need_run "$1"
+  valid_num "$2"
+  local run=$1 live i below= status session info pr commit started=0 failed=0 branch wt
+  locate "$run" "$2"
+  live=$(bash "$here/../../survey-issues/scripts/sessions.sh") \
+    || fail "can't tell which sessions are running, so not starting any"
+  git -C "$main" fetch -q origin || fail "git fetch failed"
+
+  for i in $(jr ".chains[$ci][]" "$dir/plan.json"); do
+    status=$(jr .status "$dir/$i.json")
+    case $status in shipped|done) below=$i; continue ;; esac
+    session=$(jr --argjson n "$i" 'map(select(.issue == $n)) | .[0] // empty | .state + " " + (.id // .name)' <<<"$live")
+    if [ -n "$session" ]; then
+      echo "#$i already has a session: $session"
+      below=$i
+      continue
+    fi
+
+    # The session may have died between opening its PR and recording it.
+    branch=$(find_branch "$i")
+    if [ -n "$branch" ]; then
+      pr=$(gh pr list --head "$branch" --state all --json number,state -q '[.[] | select(.state != "CLOSED")][0].number // empty' | tr -d '\r') \
+        || fail "could not look up #$i's PR"
+      if [ -n "$pr" ]; then
+        cmd_set "$run" "$i" status=shipped "branch=$branch" "pr=$pr"
+        echo "#$i already shipped as PR #$pr"
+        below=$i
+        continue
+      fi
+    fi
+    info=$(gh issue view "$i" --json state,labels -q '.state + " " + ([.labels[].name | select(. == "ready-for-agent")] | join(""))' | tr -d '\r') \
+      || fail "could not read #$i"
+    if [ "$info" != "OPEN ready-for-agent" ]; then
+      echo "#$i is closed or not ready-for-agent; the chain stops there"
+      break
+    fi
+
+    wt="$main/.claude/worktrees/issue-$i"
+    if [ -z "$branch" ] && [ ! -e "$wt" ] && [ -n "$below" ]; then
+      if [ "$(jr .status "$dir/$below.json")" != shipped ]; then
+        echo "#$i starts when #$below hands off"
+        break
+      fi
+      # The issue below shipped without handing off: build on its branch, or on the default
+      # branch once that one is merged and gone.
+      commit=$(jr '.branch // empty' "$dir/$below.json")
+      commit=$([ -n "$commit" ] && git -C "$main" rev-parse --verify -q "origin/$commit") \
+        && git -C "$main" ls-remote --exit-code --heads origin "$(jr .branch "$dir/$below.json")" >/dev/null 2>&1 \
+        || commit=$(git -C "$main" rev-parse --verify -q "origin/$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name | tr -d '\r')") \
+        || fail "could not find a commit to build #$i on"
+      make_worktree "$i" "$commit"
+      cmd_set "$run" "$i" "base=$commit"
+    fi
+    [ $started -eq 0 ] || sleep "${SWARM_START_DELAY:-5}"
+    started=1
+    launch "$run" "$i" || failed=1
+    below=$i
+  done
+  exit $failed
 }
 
 cmd_handoff() {
@@ -242,22 +345,10 @@ cmd_handoff() {
   nstatus=$(jr '.status' "$dir/$next.json")
   [ "$nstatus" = planned ] || fail "#$next is $nstatus, not planned"
 
-  local commit cur title slug branch wt
+  local commit cur branch wt
   commit=$(git rev-parse HEAD) || fail "cannot read HEAD"
   cur=$(git rev-parse --abbrev-ref HEAD)
-  title=$(gh issue view "$next" --json title -q .title) || fail "could not read the title of #$next with gh"
-  slug=$(slugify "$title")
-  [ -n "$slug" ] || slug=work
-  branch="issue-$next-$slug"
-  wt="$main/.claude/worktrees/issue-$next"
-  if git for-each-ref --format='%(refname)' refs/heads refs/remotes | grep -Eq "^refs/(heads|remotes/[^/]+)/issue-$next-"; then
-    fail "a branch issue-$next-* already exists; look at it before handing off"
-  fi
-  [ ! -e "$wt" ] || fail "$wt already exists; look at it before handing off"
-
-  mkdir -p "$main/.claude/worktrees" || fail "cannot create $main/.claude/worktrees"
-  git -C "$main" worktree add -b "$branch" "$wt" "$commit" >&2 || fail "git worktree add failed"
-  (cd "$main" && bash "$here/../../issue/scripts/worktree.sh" include "$wt") >&2 || echo "swarm.sh: worktree.sh include failed; worktree left as is" >&2
+  make_worktree "$next" "$commit"
 
   cmd_set "$run" "$n" status=handed-off "branch=$cur" >/dev/null
   # The commit the next branch starts from. This branch may still be rebased (onto the issue below
@@ -319,6 +410,8 @@ case $cmd in
   set) cmd_set "$@" ;;
   show) cmd_show "$@" ;;
   list) cmd_list "$@" ;;
+  dump) cmd_dump "$@" ;;
+  resume) cmd_resume "$@" ;;
   handoff) cmd_handoff "$@" ;;
   wait-prev) cmd_wait_prev "$@" ;;
   *) usage ;;
