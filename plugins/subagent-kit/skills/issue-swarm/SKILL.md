@@ -22,10 +22,13 @@ If the first argument is `status`, report a run and stop. Run `swarm.sh show <ru
 ## 1. Gather
 
 1. Run `bash <this skill's base directory>/../survey-issues/scripts/survey.sh --json`. If it fails, say why and stop. Mention its `truncated` and `refs_truncated` warnings as `/subagent-kit:survey-issues` does.
+   Its buckets tell what is being worked on now from what was only started. `half_done` has a worktree or branch but no PR and no live Claude session on this machine, so this run resumes it. `in_flight` is spoken for, and `flight` says why: `pr`, `active` (a session is running), `needs_you` (a session waits for me), `queued` (its turn in a live chain is coming), `others` (assigned to someone else) or `unknown`. Being assigned to me alone doesn't count. If `sessions_known` is false, say half-done work can't be told apart from running work, so none is resumed.
 2. **Arguments.** `--max <n>` (or `-n <n>`) is the most chains to run at once, three by default. Any other argument is an issue number; `#12`, `12` and `12,14` all work.
 3. **Candidates.**
-   - With issue numbers: those issues. Drop any that is closed, unknown, in the report's `in_flight` bucket (another session is probably working on it) or an epic (name its open sub-issues to run instead), and say why. Keep a blocked issue only when it and every open blocker are `ready-for-agent` issues in this run, since it can then sit above them in a chain; otherwise drop it and name the blocker.
-   - With none: every Ready now and Research issue, plus each Blocked `ready-for-agent` issue whose every open blocker is a `ready-for-agent` candidate, Ready or itself added by this rule (so a chain of blockers comes along whole). Read `<this skill's base directory>/../survey-issues/SKILL.md` section 3, item 1, for how to rank them.
+   - With issue numbers: those issues. Drop any that is closed, unknown, in the report's `in_flight` bucket (for `needs_you`, give `claude attach <id>` from its `sessions`) or an epic (name its open sub-issues to run instead), and say why. Keep a blocked issue only when it and every open blocker are `ready-for-agent` issues in this run, since it can then sit above them in a chain; otherwise drop it and name the blocker.
+   - With none: every Half-done, Ready now and Research issue, plus each Blocked `ready-for-agent` issue whose every open blocker is a `ready-for-agent` candidate, Ready or itself added by this rule (so a chain of blockers comes along whole). Read `<this skill's base directory>/../survey-issues/SKILL.md` section 3, item 1, for how to rank them.
+   - Drop a Blocked issue that is already `started`, unless its chain is resumed (next point): `handoff` can't start an issue that has a branch.
+   - **Chains to resume.** A candidate with a `resume_run` is an unfinished link of an earlier run's chain, its `swarm.chain`. Take that whole chain out of the planning in step 2, keep its order, and resume it in that run instead (step 4.7). It counts toward `--max`.
    - If nothing is left, say what `/subagent-kit:survey-issues` would say unblocks the most, and stop.
 
 ## 2. Plan the chains
@@ -35,29 +38,32 @@ If the first argument is `status`, report a run and stop. Run `swarm.sh show <ru
 3. **Order between issues.** Two `ready-for-agent` issues must run in one chain when:
    - one blocks the other (a native "blocked by" link). The blocker goes first.
    - their files overlap: a path is the same, or one is a directory that holds the other. Leave out files every change touches only for bookkeeping, such as a changelog entry or a version bump: those conflicts are trivial to settle when the PRs merge. Either order works.
-4. **Chains.** Issues joined by any of those links, directly or through others, form one chain. Order each chain so blockers come before what they block. Among the rest, put first the issue that unblocks the most (count Blocked issues listing it, directly or through a chain), then the smaller change, then the lower number. A chain is a stack of PRs I review from the bottom: keep at most four issues in one, and leave the rest for a later run.
-5. **Pick.** Rank the chains by their first issue, by the same rules. Run at most `--max` of them. Each chain ends in a PR per issue, so more chains means more PRs for me to review at once: mention that when `--max` is over three. Chains you leave out go in the report as the next run.
+4. **Chains.** Issues joined by any of those links, directly or through others, form one chain. Order each chain so blockers come before what they block. A half-done issue goes first in its chain, since its branch already exists; if two half-done issues land in one chain, or a blocker would have to come before one, keep the first in order and leave the half-done ones that can't be first, with anything that must sit above them, for a later run. Among the rest, put first the issue that unblocks the most (count Blocked issues listing it, directly or through a chain), then the smaller change, then the lower number. A chain is a stack of PRs I review from the bottom: keep at most four issues in one, and leave the rest for a later run.
+5. **Pick.** Rank chains to resume and chains that start with a half-done issue ahead of the others, then by their first issue, by the same rules. Run at most `--max` of them. Each chain ends in a PR per issue, so more chains means more PRs for me to review at once: mention that when `--max` is over three. Chains you leave out go in the report as the next run.
 6. If any chain has two or more issues, check `gh stack --version`. If it fails, stop and tell me to run `gh extension install github/gh-stack`.
 
 ## 3. Confirm
 
-Print the plan first: one block per chain, its issues in order with titles, `#12 Add the parser → #14 Use it in the CLI`, and on the next line why they share a chain (`#12 blocks #14`, or the files they share). Then the chains that run in parallel, and anything you dropped or left for later, with the reason.
+Print the plan first: one block per chain, its issues in order with titles, `#12 Add the parser → #14 Use it in the CLI`, and on the next line why they share a chain (`#12 blocks #14`, or the files they share). Then the chains that run in parallel, and anything you dropped or left for later, with the reason. Mark each half-done issue `(resume)` with its worktree or branch, and each chain to resume with its run id. A chain with a `maybe_elsewhere` issue may be running on another machine: say so, and start it only if I pick it by name (leave it out of "start them all").
 
 Then ask with `AskUserQuestion`:
 
-- With four or fewer chains, `multiSelect: true`, one option per chain, labeled with its issues (`#12 → #14`) and its titles in the description. Start only the chains I select.
+- With four or fewer chains, `multiSelect: true`, one option per chain (with only one chain, add a "Don't start" option), labeled with its issues (`#12 → #14`) and its titles in the description. Start only the chains I select.
 - With more, one question: start them all, or name the ones to start.
 
 If I describe a change in "Other", such as a different order or splitting a chain, plan again with it and confirm once more.
 
 ## 4. Record and start
 
+For the chains to resume, do only steps 2, 3 and 7.
+
 1. **Files lines.** For each `ready-for-agent` issue in the chains I picked that had no `Files:` line, add the one you worked out. Read the body with `gh issue view <n> --json body -q .body`, write it to a file in your scratchpad with `Files: <paths>` on its own line at the left margin after the last line, and save it with `gh issue edit <n> --body-file <file>`. If an edit fails, report it and carry on.
 2. **Assign** every issue in those chains to me with `gh issue edit <n> --add-assignee @me`, so `/subagent-kit:survey-issues` and other runs see them In flight while they wait their turn. If it fails, report it and carry on.
 3. **Main checkout.** The sessions create their worktrees from it. Its root is the parent of `git rev-parse --path-format=absolute --git-common-dir`. Make sure `.claude/worktrees/` is ignored there: if `git check-ignore -q .claude/worktrees` fails, append `.claude/worktrees/` to `.git/info/exclude` (local only, never commit it).
 4. **Plugin dir.** If this skill's base directory is not under `~/.claude/plugins/`, this plugin was loaded with `--plugin-dir` (for example by a dev script), and a new session would not load it: the plugin dir is the absolute path of `<this skill's base directory>/../..`. Otherwise it is `null`.
 5. **Plan file.** Write `{"chains": [[12, 14], [15]], "plugin_dir": <the plugin dir or null>}` to a file in your scratchpad, each chain's issues in order. Run `swarm.sh new <file>`; it prints the run id.
-6. **Start.** Run `swarm.sh start <run-id>`. It starts the first issue of every chain from the main checkout, as `claude --bg -n issue-<n> "/subagent-kit:issue <n> --swarm <run-id>"`, a few seconds apart, and prints each session's id. It leaves the permission mode to my settings. If a start fails, report its output; the other chains still start.
+6. **Start.** Run `swarm.sh start <run-id>`. It starts the first issue of every chain from the main checkout, as `claude --bg -n issue-<n> "/subagent-kit:issue <n> --swarm <run-id>"`, a few seconds apart, and prints each session's id. It leaves the permission mode to my settings. If a start fails, report its output; the other chains still start. With only chains to resume, skip steps 5 and 6.
+7. **Resume.** For each chain to resume, run `swarm.sh resume <its run-id> <any issue in it>`. It restarts the chain's dead sessions in order, leaves live ones alone, records a PR a session opened before it died, and prints a line per issue. Report what it prints.
 
 ## 5. Report
 
