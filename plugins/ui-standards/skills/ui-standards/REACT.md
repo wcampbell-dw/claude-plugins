@@ -7,7 +7,7 @@ Components come from [shadcn/ui](https://ui.shadcn.com): Radix primitives styled
 Done once per project; check each step against what is already there.
 
 1. Tailwind v4 with the Vite plugin: `npm install tailwindcss @tailwindcss/vite`, and add `tailwindcss()` to `plugins` in `vite.config.ts`.
-2. ui-kit: `npm install ../ui-kit` (or the git URL the user gives). The entry stylesheet (usually `src/index.css`) starts:
+2. ui-kit: `npm install git+https://github.com/wcampbell-dw/ui-kit.git` (or `npm install ../ui-kit` when the user is changing the kit alongside). The entry stylesheet (usually `src/index.css`) starts:
    ```css
    @import "tailwindcss";
    @import "ui-kit/theme.css";
