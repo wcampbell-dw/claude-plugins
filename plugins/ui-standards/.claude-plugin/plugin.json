@@ -1,0 +1,7 @@
+{
+  "name": "ui-standards",
+  "version": "0.1.0",
+  "description": "A ui-standards skill that holds every project's UI to the shared ui-kit design tokens, with setup and rules for React (Tailwind v4 + shadcn/ui), Jinja (htmx + Alpine + Tailwind), and plain-CSS pages (Blazor, generated reports), and a light-and-dark screenshot check before UI work counts as done",
+  "author": { "name": "wcampbell" },
+  "license": "MIT-0"
+}
