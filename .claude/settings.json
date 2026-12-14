@@ -4,6 +4,7 @@
     "statusline@wcampbell": false,
     "agent-spinners@wcampbell": false,
     "subagent-kit@wcampbell": false,
-    "shell-guard@wcampbell": false
+    "shell-guard@wcampbell": false,
+    "ui-standards@wcampbell": false
   }
 }

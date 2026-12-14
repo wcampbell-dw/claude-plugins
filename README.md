@@ -9,6 +9,7 @@ A small collection of [Claude Code](https://claude.com/claude-code) plugins:
 | [statusline](#statusline) | Three-line status line: directory and git, model and context, account and usage limits |
 | [subagent-kit](#subagent-kit) | Subagents on cheaper models for scoping, implementing, reviewing and shipping, with rules for when to use them |
 | [swap](#swap) | `/swap` slash command to switch Claude accounts with `cswap` |
+| [ui-standards](#ui-standards) | Holds every project's UI to one set of shared design tokens, with per-stack setup and a light-and-dark screenshot check |
 
 ## Getting started
 
@@ -152,9 +153,23 @@ The session moves into the worktree with Claude Code's `EnterWorktree` tool, so 
 
 **Needs:** [claude-swap](https://github.com/realiti4/claude-swap) (`uv tool install claude-swap` or `pipx install claude-swap`), with your accounts added via `cswap add`.
 
+### ui-standards
+
+A `ui-standards` skill Claude loads for any UI work: building, restyling or reviewing components, templates, pages, CSS or charts. It holds the work to the **ui-kit** design tokens (one CSS file of colors, radius and typefaces, with shadcn/ui names and light and dark values), so every project looks like one product.
+
+- **Stacks:** setup and building rules for React (Tailwind v4 + shadcn/ui, with the shadcn MCP server), Jinja (htmx + Alpine + Tailwind v4, components as macros), and plain CSS (Blazor, generated HTML reports, one-off pages).
+- **Rules:** colors, radius and type come from tokens only; hardcoded colors, Tailwind palette classes and Bootstrap color classes get replaced; a missing token is added to ui-kit, not to the project; Tailwind is configured the v4 way, in CSS.
+- **Done means seen:** work counts as finished once Claude has looked at screenshots of each changed page in light and dark mode, taken with Playwright through the installed Edge.
+
+```
+/plugin install ui-standards --marketplace wcampbell-dw/claude-plugins
+```
+
+**Needs:** a ui-kit repository with `tokens.css`, `theme.css` and `base.css`, installed as an npm dependency or vendored into each project; Node for `npx playwright` and the Tailwind CLI. Pairs well with Anthropic's `frontend-design` skill for new screens.
+
 ## Requirements
 
-agent-spinners, shell-guard, statusline and subagent-kit are built on Claude Code's plugin hooks API, which is in early access, so they need a recent Claude Code. They were developed against version 2.1.296. swap is a plain slash command and works on any version with plugin support.
+agent-spinners, shell-guard, statusline and subagent-kit are built on Claude Code's plugin hooks API, which is in early access, so they need a recent Claude Code. They were developed against version 2.1.296. swap is a plain slash command and ui-standards a plain skill; both work on any version with plugin support.
 
 ## Issues
 
