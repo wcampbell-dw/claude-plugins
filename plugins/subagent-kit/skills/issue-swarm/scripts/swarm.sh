@@ -187,10 +187,12 @@ cmd_set() {
   jq --argjson u "$upd" --arg t "$(now)" '. + $u + {updated: $t}' "$dir/$n.json" | write_atomic "$dir/$n.json"
 }
 
+# Data that grows with the run goes to jq as files or stdin, never as --arg/--argjson: Windows caps a
+# command line at 32,767 characters.
 run_json() {
-  local all
-  all=$(jq -s 'map({key: (.issue | tostring), value: .}) | from_entries' "$dir"/[0-9]*.json | tr -d '\r')
-  jq --argjson all "$all" '{id, created, plugin_dir, chains: (.chains | map(map($all[tostring])))}' "$dir/plan.json"
+  jq -n 'input as $plan | ([inputs | {key: (.issue | tostring), value: .}] | from_entries) as $all
+    | $plan | {id, created, plugin_dir, chains: (.chains | map(map($all[tostring])))}' \
+    "$dir/plan.json" "$dir"/[0-9]*.json
 }
 
 cmd_show() {
@@ -203,9 +205,10 @@ cmd_show() {
   locate "$run" "$n"
   self=$(tr -d '\r' <"$dir/$n.json")
   [ -z "$prev" ] || pstat=$(tr -d '\r' <"$dir/$prev.json")
-  jq -n --arg run "$run" --argjson n "$n" --argjson c "$ci" --argjson p "$pos" --argjson earlier "$earlier" \
-    --arg prev "$prev" --arg next "$next" --argjson self "$self" --argjson ps "$pstat" '
-    {run: $run, issue: $n, chain: $c, position: $p, earlier: $earlier,
+  printf '%s\n' "$earlier" "$self" "$pstat" | jq -n --arg run "$run" --argjson n "$n" --argjson c "$ci" \
+    --argjson p "$pos" --arg prev "$prev" --arg next "$next" '
+    [inputs] as [$earlier, $self, $ps]
+    | {run: $run, issue: $n, chain: $c, position: $p, earlier: $earlier,
      prev: (if $prev == "" then null else ($prev | tonumber) end),
      next: (if $next == "" then null else ($next | tonumber) end),
      self: $self, prev_status: $ps}'
