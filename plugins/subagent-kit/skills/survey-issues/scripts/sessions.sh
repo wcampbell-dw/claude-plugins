@@ -19,8 +19,11 @@ claude=${SESSIONS_CLAUDE:-claude}
 all=$("$claude" agents --json 2>/dev/null) || fail "claude agents --json failed"
 jq -e 'type == "array"' <<<"$all" >/dev/null 2>&1 || fail "claude agents --json did not print a list"
 
-jq --argjson roots "$roots" '
-  [ .[]
+# roots goes on stdin, not as --argjson: it grows with the worktrees, and Windows caps a command line.
+printf '%s\n' "$roots" "$all" | jq -n '
+  [inputs] as [$roots, $all]
+  | $all
+  | [ .[]
     | ((.cwd // "") | gsub("\\\\"; "/") | ascii_downcase) as $cwd
     | select(any($roots[]; . as $r | $cwd == $r or ($cwd | startswith($r + "/"))))
     | (if .kind == "interactive" then "active"
@@ -32,4 +35,4 @@ jq --argjson roots "$roots" '
     | ([ ((.name // "") | capture("^issue-(?<n>[0-9]+)(-|$)") | .n),
          ($cwd | capture("/issue-(?<n>[0-9]+)(/|$)") | .n) ] | map(tonumber) | unique)[]
     | {issue: ., state: $state, id: ($s.id // null), name: $s.name, kind: $s.kind}
-  ]' <<<"$all" || fail "could not read the session list"
+  ]' || fail "could not read the session list"

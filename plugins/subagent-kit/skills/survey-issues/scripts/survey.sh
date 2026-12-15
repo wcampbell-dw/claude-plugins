@@ -97,9 +97,14 @@ fi
 # swarm is the newest swarm run holding the issue; resume_run is its id when it is an unfinished link
 # of a chain of two or more, which swarm.sh resume picks up.
 # next_steps lists every "Waiting on:", "Decision:" and "Question:" line in the body, in body order.
-report=$(jq --arg today "$today" --arg slug "$slug" --argjson wts "$worktrees" --argjson locals "$locals" \
-  --argjson sessions "$sessions" --argjson runs "$runs" --argjson known "$known" '
-  (.data.viewer.login) as $me
+# The inputs go on stdin, not as --argjson: they grow with worktrees, sessions and swarm runs, and
+# Windows caps a command line at 32,767 characters.
+report=$(printf '%s\n' "$data" "$worktrees" "$locals" "$sessions" "$runs" | jq -n --arg today "$today" \
+  --arg slug "$slug" --argjson known "$known" '
+  [inputs] | if length != 5 then error("expected 5 inputs, got \(length)") else . end
+  | . as [$data, $wts, $locals, $sessions, $runs]
+  | $data
+  | (.data.viewer.login) as $me
   | .data.repository as $r
   | ($r.pullRequests.nodes) as $prs
   | ($r.refs.nodes // []) as $refs
@@ -200,7 +205,7 @@ report=$(jq --arg today "$today" --arg slug "$slug" --argjson wts "$worktrees" -
       triage: [$issues[] | select(.bucket == "triage")],
       epics: [$issues[] | select(.bucket == "epic")],
       prs: [$prs[] | {number, title, url, base: .baseRefName, head: .headRefName, draft: .isDraft, checks: pr_state, review: .reviewDecision}]
-    }' <<<"$data") || fail "could not process the GitHub response"
+    }') || fail "could not process the GitHub response"
 
 if [ "$format" = json ]; then
   printf '%s\n' "$report"
