@@ -188,11 +188,14 @@ cmd_set() {
 }
 
 # Data that grows with the run goes to jq as files or stdin, never as --arg/--argjson: Windows caps a
-# command line at 32,767 characters.
+# command line at 32,767 characters. run_json streams the plan, then every issue file, on stdin with
+# builtins only (mapfile, printf), so neither the files nor their paths reach a command line.
 run_json() {
-  jq -n 'input as $plan | ([inputs | {key: (.issue | tostring), value: .}] | from_entries) as $all
-    | $plan | {id, created, plugin_dir, chains: (.chains | map(map($all[tostring])))}' \
-    "$dir/plan.json" "$dir"/[0-9]*.json
+  local f lines
+  for f in "$dir/plan.json" "$dir"/[0-9]*.json; do
+    mapfile -t lines <"$f" && printf '%s\n' "${lines[@]}"
+  done | jq -n 'input as $plan | ([inputs | {key: (.issue | tostring), value: .}] | from_entries) as $all
+    | $plan | {id, created, plugin_dir, chains: (.chains | map(map($all[tostring])))}'
 }
 
 cmd_show() {
