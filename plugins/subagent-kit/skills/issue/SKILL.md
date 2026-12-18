@@ -51,7 +51,7 @@ Typing this command is my explicit request to do the step the issue's state call
 
 Follow DELEGATION.md for scoping, implementation, your own review and verification. In addition:
 
-- Run `reviewer` as DELEGATION.md describes, and address its confirmed findings before shipping.
+- Run `reviewer` once on the finished diff, since nobody reads it before the PR, and address its confirmed findings before shipping.
 - Before shipping, make sure the project's full relevant test suite and linters have passed in the worktree on the final code. Run them only if the implementer did not, or if the code changed after its run.
 
 ## 3. Ship
