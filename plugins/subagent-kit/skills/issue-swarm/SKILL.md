@@ -9,7 +9,7 @@ Arguments: `$ARGUMENTS`
 
 Plan the issues into chains and start them. Issues in different chains change different files, so they run at the same time, each in its own background session. Issues in one chain block each other or change the same files, so they run in order and ship as a stack of PRs. Each still gets a fresh `/subagent-kit:issue` session and its own worktree: the previous issue's session starts it as soon as its implementer returns, on a branch from that work, and it waits for the PR below it only before it ships.
 
-This skill plans, writes `Files:` lines, assigns the issues and starts the first session of each chain. It never builds anything itself: the sessions do that, as the "Swarm" section of `/subagent-kit:issue` describes.
+This skill plans, writes `Files:` lines, assigns the issues and starts the first session of each chain. It never builds anything itself: the sessions do that, as `SWARM.md` in the `/subagent-kit:issue` skill describes.
 
 Typing this command is my explicit request to add `Files:` lines to issue bodies, assign the issues to me and start the sessions. Confirm the plan with me once (step 3), then start it without asking again.
 

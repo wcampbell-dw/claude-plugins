@@ -11,7 +11,10 @@ writing the handoff and reading the diff back costs about as much as the change.
   code that hasn't changed since. An isolated worktree branches from the current commit, so commit
   what it needs first, or paste the plan into the prompt.
 - `subagent-kit:scoper` (Haiku) can locate files, tests and conventions in code you don't know yet.
-  Skip it when you can name the files yourself. Treat its report as pointers to read, not as a plan.
+  Skip it when you can name the files yourself and need the code in them. Treat its report as pointers
+  to read, not as a plan. When you need an answer and not the code itself ("how does X work?", "what
+  does linked issue Y need from this?"), give it the question even if you know the files, and ask for
+  300 words or less with `file:line` pointers.
 - `subagent-kit:reviewer` gives a read that isn't anchored on yours. It's worth running on a change
   you didn't write line by line or can't see in full. Give it the request, the plan and how to see
   the diff, and check each finding against the code before acting on it.
