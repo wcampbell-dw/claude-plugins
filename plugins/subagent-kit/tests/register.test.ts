@@ -247,3 +247,48 @@ test('keeps what other hooks returned beside the title', async ($, on) => {
   on('classic.UserPromptSubmit', () => ({ additionalContext: ['x'] }))
   expect(await $.classic.UserPromptSubmit(submit('/subagent-kit:issue 42'))).toEqual({ additionalContext: ['x'], sessionTitle: 'issue-42' })
 })
+
+const SAVED = 'C:\\Users\\me\\.claude\\projects\\C--repo\\2cb32f08\\tool-results\\b1.txt'
+const KB = 1024
+
+// Read answers 'ran' when a call gets through; a file with no size fails its stat.
+const read = async (
+  $: Parameters<Parameters<typeof test>[1]>[0],
+  on: On,
+  file_path: string,
+  size: number | undefined,
+  range: { offset?: number; limit?: number } = {},
+) => {
+  on('fs.stat', () => {
+    if (size === undefined) throw new Error('stat failed')
+    return { value: { kind: 'file', size, mtimeMs: 0, isLink: false, version: 1 } }
+  })
+  on('tool.call', () => ({ result: 'ran', text: 'ran' }) as never)
+  return $.tool.call({ tool: 'Read', file_path, ...range })
+}
+
+for (const [name, path, range] of [
+  ['with no range', SAVED, {}],
+  ['with an offset but no limit', SAVED, { offset: 10 }],
+  ['on a forward-slash path', SAVED.replace(/\\/g, '/'), {}],
+] as const) {
+  test(`refuses a Read of large saved output ${name}`, async ($, on) => {
+    const result = await read($, on, path, 21 * KB, range)
+
+    expect(result.deny).toContain('21 KB')
+    expect(result.deny).toContain('Grep it')
+  })
+}
+
+for (const [name, path, size, range] of [
+  ['a range of large saved output', SAVED, 100 * KB, { limit: 80 }],
+  ['saved output at the limit', SAVED, 20 * KB, {}],
+  ['a large file elsewhere', 'C:\\repo\\tool-results\\b1.txt', 100 * KB, {}],
+  ['a large saved image', SAVED.replace('.txt', '.PNG'), 100 * KB, {}],
+  ['a large saved PDF', SAVED.replace('.txt', '.pdf'), 100 * KB, {}],
+  ['saved output whose size check fails', SAVED, undefined, {}],
+] as const) {
+  test(`lets through a Read of ${name}`, async ($, on) => {
+    expect((await read($, on, path, size, range)).text).toBe('ran')
+  })
+}

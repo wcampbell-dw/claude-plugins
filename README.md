@@ -105,7 +105,9 @@ Four subagents that take work off the main session's model, and the rules for wh
 | `subagent-kit:reviewer` | Sonnet (Opus for risky changes) | Read-only. Independent review of a change the main session didn't write line by line, before it ships |
 | `subagent-kit:shipper` | Haiku | Commits, pushes and opens pull requests, only the steps you asked for. A hook limits its Bash to a fixed set of `git`, `gh pr` and `gh stack link` commands |
 
-The rules (`plugins/subagent-kit/DELEGATION.md`) are added to the main session's system prompt, the way an `@` import in `~/.claude/CLAUDE.md` would add them. Subagents don't get them. They say when a handoff pays for itself rather than mandating one: the main session hands large, well-defined work to the cheaper models, does small changes itself, and reviews every diff the implementer returns.
+The rules (`plugins/subagent-kit/DELEGATION.md`) are added to the main session's system prompt, the way an `@` import in `~/.claude/CLAUDE.md` would add them. Subagents don't get them. They say when a handoff pays for itself rather than mandating one: the main session hands large, well-defined work to the cheaper models, does small changes itself, and reviews every diff the implementer returns. A question whose answer is all it needs goes to the scoper, which replies in 300 words or less.
+
+A hook also keeps saved tool output out of context: a `Read` with no `limit` of a text file over 20 KB in a session's `tool-results` folder is refused, with a message to grep it or read a range.
 
 `/subagent-kit:issue <number>` does the next step an issue's state label calls for. Every open issue has one state label, except an epic:
 
@@ -120,7 +122,7 @@ The rules (`plugins/subagent-kit/DELEGATION.md`) are added to the main session's
 
 It first checks what would stop that step: open native blockers (it reports them and stops), sub-issues (it reports the epic's children and names the next one to run), and a `waiting` label (it checks the `Not before:` date or `Waiting on:` event, and stops with a one-line status if it hasn't come). Issues that aren't `ready-for-agent` name their next step in a body line, `Question:`, `Decision:` or `Waiting on:`. The paths other than building live in `skills/issue/STATES.md`, and `skills/issue/scripts/state.sh` gathers the facts the dispatch needs in one query.
 
-For a `ready-for-agent` issue it assigns the issue to you, builds the change in its own worktree under `.claude/worktrees/`, opens a ready-for-review PR that closes the issue, then removes the worktree. If the issue turns out to be ambiguous, it moves it to `needs-decision` and asks you. Typing the command counts as permission to edit the issue's body and labels, comment, commit, push and open the PR. Running it again for the same issue picks up the existing branch, for example to address review comments. It needs the `gh` CLI, signed in, and `jq`.
+For a `ready-for-agent` issue it assigns the issue to you, builds the change in its own worktree under `.claude/worktrees/`, opens a ready-for-review PR that closes the issue, then removes the worktree. It reads little before the first edit, hands builds that change several files to the implementer (small changes excepted), and has a subagent read any spec that is code in another repository. If the issue turns out to be ambiguous, it posts what it learned about the code as a `## Code findings` comment for the next session, moves the issue to `needs-decision` and asks you. Typing the command counts as permission to edit the issue's body and labels, comment, commit, push and open the PR. Running it again for the same issue picks up the existing branch, for example to address review comments. It needs the `gh` CLI, signed in, and `jq`.
 
 It takes one issue; for several, use `/subagent-kit:issue-swarm`. To address review comments on a PR that has others stacked above it, run `/subagent-kit:issue` for that issue; it tells you which PRs above it then need `gh stack rebase`.
 
@@ -142,6 +144,9 @@ The session moves into the worktree with Claude Code's `EnterWorktree` tool, so 
 
 > [!NOTE]
 > If you already have agents named `scoper`, `implementer`, `reviewer` or `shipper` in `~/.claude/agents`, or delegation rules in your `CLAUDE.md`, remove them. Otherwise the main session sees both sets. The same goes for an `issue` skill in `~/.claude/skills`.
+
+> [!TIP]
+> Every enabled skill adds its description to every session's context; 49 skills came to about 8k tokens. Disable the skills and plugins you don't use, for example with `/plugin`.
 
 ### swap
 

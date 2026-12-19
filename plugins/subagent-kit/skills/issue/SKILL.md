@@ -9,7 +9,7 @@ Arguments: `$ARGUMENTS`
 
 Every open issue carries one state label, and this command does the next step that label calls for. Below, `<n>` is the issue number from the arguments. A `ready-for-agent` issue is built and shipped as a ready-for-review pull request through sections 1 to 4, and every other state follows `STATES.md` in this skill's base directory.
 
-This command takes one issue. Given several numbers, do nothing and tell me to run `/subagent-kit:issue-swarm <numbers>`, which works out which can run in parallel and which must stack. With `--swarm <run-id>`, this session is one link of a chain `/subagent-kit:issue-swarm` planned: follow "Swarm" at the end of this file alongside the sections it changes.
+This command takes one issue. Given several numbers, do nothing and tell me to run `/subagent-kit:issue-swarm <numbers>`, which works out which can run in parallel and which must stack. With `--swarm <run-id>`, this session is one link of a chain `/subagent-kit:issue-swarm` planned: read `SWARM.md` in this skill's base directory before section 0, and follow it alongside the sections it changes. Without `--swarm`, don't read it.
 
 Typing this command is my explicit request to do the step the issue's state calls for: to edit issue bodies and labels, post comments, link and close issues as `STATES.md` says, and, for an issue that ships a PR, to assign it to me, commit, push, open a ready-for-review PR (not a draft) and link it into a stack. Do not ask before doing those steps. Stop and ask only where `STATES.md` says to and for the cases listed under "When to stop".
 
@@ -51,6 +51,14 @@ Typing this command is my explicit request to do the step the issue's state call
 
 Follow DELEGATION.md for scoping, implementation, your own review and verification. In addition:
 
+- Start from the issue's latest `## Code findings` comment when it has one: an earlier session read the code for you. Check the lines you rely on, and don't repeat its reading.
+- Read little before the first edit. What you read stays in context for the rest of the session.
+  - Grep first, then read about 80 lines around the hits, not whole files or long ranges.
+  - Keep one call's output under about 8,000 characters, and one batch of parallel calls under about 25,000.
+  - When output was too large to return and was saved to a file, grep that file or read a range of it, never the whole file.
+  - Start editing, or brief the `implementer`, once you know the place to change. Look up anything else when an edit needs it.
+- When the spec is code in another repository, don't read that code yourself. Have a `general-purpose` agent with `model: "sonnet"` read it and return a short spec with `file:line` references, then open only the lines you need to check.
+- Use `implementer` when the build changes several files, even if you already understand the change. The exception is a small change, which you make yourself: one file plus its test, or under about 50 changed lines in all.
 - Run `reviewer` once on the finished diff, since nobody reads it before the PR, and address its confirmed findings before shipping.
 - Before shipping, make sure the project's full relevant test suite and linters have passed in the worktree on the final code. Run them only if the implementer did not, or if the code changed after its run.
 
@@ -82,29 +90,10 @@ Stop and ask me only when:
 - verification still fails after a reasonable fix attempt. A test run that was killed or interrupted, for example by low memory or a timeout, has not failed: rerun it once (alone, or in smaller pieces if memory was the cause) before stopping.
 - shipper stops on a pre-flight problem you cannot fix yourself
 - the stack an issue has to build on has forked (see "Base branch" in section 1, step 5)
-- in a swarm, the issue below this one stopped, or rebasing onto it hits a conflict you can't settle mechanically (see "Swarm")
+- in a swarm, the issue below this one stopped, or rebasing onto it hits a conflict you can't settle mechanically (see `SWARM.md`)
+
+Whenever you move a build to `needs-decision`, first post a comment headed `## Code findings` with what you learned about the code, so the next session doesn't read it all again: the relevant files and lines, data facts, and the approach so far. Post it before you ask, since the session may end there. It goes in a comment because file paths stay out of the issue body.
 
 ## Final message
 
 Give the PR link, one line on what was verified, and anything left behind (a kept worktree or branch and why). For a path in `STATES.md`, give the issue link, what was done (the comment posted, the body or labels changed), its state now, and the command to run next. In a swarm, add the run id and the next issue's session, if this one started it.
-
-## Swarm
-
-With `--swarm <run-id>`, this issue is one link of a chain that `/subagent-kit:issue-swarm` planned. The issues in a chain block each other or change the same files, so each one builds on the one below it and its PR stacks on that one's. Below, `swarm.sh` means `bash <this skill's base directory>/../issue-swarm/scripts/swarm.sh`. It keeps the run's state in the repository's git folder, where every session of the run reads and writes it.
-
-1. **Place.** Before section 0, run `swarm.sh show <run-id> <n>`. `prev` is the issue just below this one in the chain, `next` the one just above, `earlier` every issue below, and `self.base` the commit the session below handed off from. If it fails, say why and stop. If `self.status` is `planned`, `stopped`, `asking` or `launch-failed` (a rerun), run `swarm.sh set <run-id> <n> status=started`, so a session above that is waiting on this one doesn't read an old status.
-2. **Path (section 0).** An open blocker listed in `earlier` doesn't count: it sits below this issue in the stack. Take the route section 0 would give without those blockers. If the route is not `ready-for-agent`:
-   - As a chain of one (no `prev` or `next`): if section 0 stopped (`not-an-issue`, `closed`, `blocked`, `epic`, or still `waiting`), run `swarm.sh set <run-id> <n> status=stopped reason="<route>"`. Otherwise do its step as usual, then run `swarm.sh set <run-id> <n> status=done`, adding `pr=<number>` if the step opened one.
-   - In a longer chain, this issue can't carry the chain. Do its step if it has one, then run `swarm.sh set <run-id> <n> status=stopped reason="<route>, not ready-for-agent"`, and do not hand off.
-3. **Worktree (section 1, step 5).** For an issue with a `prev`, the session below created `.claude/worktrees/issue-<n>` on this issue's branch, from its own work, so the first case applies: enter it, and don't reset it. Its base is `prev`'s branch, which section 3 below settles. The first issue of a chain picks its base as section 1 says.
-4. **Hand off (section 2).** When `next` is set and its status is `planned`, hand it off as soon as the implementer first returns with a change that is a reasonable start on the issue: after your first look at the diff, before your own full review, the reviewer, any fixes and the test run. If the implementer failed or went the wrong way, set that right first and hand off once it is.
-   1. Commit the work yourself, with the message section 3 would use. Stage the files the implementer changed by name, then check `git status` shows nothing of the change left uncommitted. Untracked files that aren't part of it, such as a `.claude/settings.local.json` Claude Code copied in, stay as they are.
-   2. Run `swarm.sh handoff <run-id> <n>`. It creates the next issue's branch and worktree from this commit, records the commit as the next issue's `base`, copies the `.worktreeinclude` files, and starts the next session in the background. Say in a progress line which issue and session it started. If it fails, report its output and carry on with this issue. The final message then says how to start the next one by hand: if `.claude/worktrees/issue-<next>` doesn't exist, first, from the main checkout, `git worktree add -b issue-<next>-<slug> .claude/worktrees/issue-<next> <this commit>` and `swarm.sh set <run-id> <next> base=<this commit>`; then `/subagent-kit:issue <next> --swarm <run-id>`.
-   3. From here on, never amend, squash or force-push this branch: add new commits. The one rewrite allowed is step 5's rebase onto the issue below, before this branch is pushed; the session above copes with it because it rebases with `--onto` from the handed-off commit. Tell the shipper a commit already exists, and to commit the rest as a new commit, never amending.
-5. **Wait for the issue below (before section 3).** For an issue with a `prev`, once your own review and verification are done, run `swarm.sh wait-prev <run-id> <n>` with `run_in_background` and wait for it to finish. It prints one line:
-   - `shipped <branch> <pr>`: run `git fetch origin <branch>`, then `git rebase --onto origin/<branch> <self.base>`, which moves only this issue's commits onto the shipped branch, even if the issue below rebased the commit it handed off. Without a `self.base`, run `git rebase origin/<branch>`. Once the rebase succeeds, run `swarm.sh set <run-id> <n> base=<git rev-parse origin/<branch>>`, so a rerun replays only this issue's commits. This branch is not pushed yet, so the rebase rewrites nothing anyone else has; if it is already pushed (`git rev-parse --verify -q @{u}`), stop and ask instead. Settle conflicts yourself when they are mechanical; otherwise run `git rebase --abort` and stop. If the rebase brought in new commits, rerun the tests and linters the change touches.
-     If the fetch fails because that PR is merged and its branch is gone (`gh pr view <pr> --json state`), use the default branch in place of `origin/<branch>` here, and in step 6 open the PR against it and link no stack.
-   - `stopped <reason>` or a timeout: the issue below won't ship, so this one can't ship on it. Run `swarm.sh set <run-id> <n> status=stopped reason="#<prev> stopped"` (or `"timed out waiting for #<prev>"`), keep the worktree and branch (skip section 4), and stop. Say the work is kept and that rerunning `/subagent-kit:issue <n> --swarm <run-id>` once the issue below has shipped picks it up.
-6. **Ship (section 3).** For an issue with a `prev`, the base is `prev`'s branch: open the PR with `--base <prev's branch>` and link it with `gh stack link --open <PRs below, bottom first> <new PR>`, finding the PRs below by walking down from `prev`'s PR as section 1, step 5 says. As soon as the PR is open, before cleaning up, run `swarm.sh set <run-id> <n> status=shipped branch=<branch> pr=<number>`: the next session is waiting on it.
-7. **Clean up (section 4)** as usual. `worktree.sh remove` deletes this issue's local branch once it is pushed; the session above rebases onto `origin/<branch>`, so it doesn't need the local one.
-8. **Stopping.** In any "When to stop" case, run `swarm.sh set <run-id> <n> status=asking reason="<one line>"` before you ask: a session above keeps waiting through it. If I answer and you carry on, set `status=started` again. If the issue is given up, or I tell you to stop, set `status=stopped` with the reason, so a session above that is already building stops before it ships.

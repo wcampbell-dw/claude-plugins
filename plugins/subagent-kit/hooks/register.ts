@@ -176,6 +176,14 @@ export const issueTitle = (prompt: string): string | undefined => {
   return m ? `issue-${m[1]}` : undefined
 }
 
+// Output too large to return is saved under the session's `tool-results` folder. Reading such a
+// file whole puts back in context what the cap kept out, so past this size a Read needs a range.
+// Not anchored on `.claude`, since CLAUDE_CONFIG_DIR can move that folder.
+const SAVED_OUTPUT = /[\\/]projects[\\/][^\\/]+[\\/][^\\/]+[\\/]tool-results[\\/]/
+const SAVED_OUTPUT_MAX = 20 * 1024
+// Read shows these as pictures or pages, where a line range means nothing.
+const NOT_TEXT = /\.(png|jpe?g|gif|webp|pdf)$/i
+
 // Whether the loop is a shipper's: one seen starting, or one the agent list names.
 const isShipper = async ($: Engine, shippers: Set<string>, agentId: string | undefined) =>
   agentId !== undefined &&
@@ -215,4 +223,17 @@ export const register: Register = on => {
   }).catch(($, e, next) =>
     next.called ? next(e) : { deny: `subagent-kit: could not check the shipper's command (${next.error})` },
   )
+
+  // A check that fails lets the Read through: this saves context, it protects nothing.
+  on('tool.call', { tool: 'Read' }, async ($, e, next) => {
+    const path = e.file_path
+    if (e.limit !== undefined || !SAVED_OUTPUT.test(path) || NOT_TEXT.test(path)) return next(e)
+    const { size } = await $.fs.stat(path)
+    if (size <= SAVED_OUTPUT_MAX) return next(e)
+    return {
+      deny:
+        `subagent-kit: this saved tool output is ${Math.round(size / 1024)} KB, too much to read whole. ` +
+        'Grep it for what you need, or Read a range with `offset` and `limit`.',
+    }
+  }).catch(($, e, next) => next(e))
 }

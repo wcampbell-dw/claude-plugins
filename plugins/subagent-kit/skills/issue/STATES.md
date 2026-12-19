@@ -49,7 +49,7 @@ Also the path for an issue with no state label or with more than one.
 
 ## needs-decision
 
-1. The decision is the `Decision:` line. Read the body, the comments, the code it touches, and the glossary and ADRs in the area.
+1. The decision is the `Decision:` line. Read the body, the comments, the code it touches, and the glossary and ADRs in the area. If a build stopped here, start from its `## Code findings` comment instead of reading the code again.
 2. Lay out the options: what each means for the code and for later work, what it costs, what it rules out, and your recommendation with the reason.
 3. Grill me on it. Read section 2 of `<this skill's base directory>/../grill/SKILL.md` and use its rounds and question format, scoped to this decision and the choices that hang off it. Wait for my answers. If I don't settle it, post the options and your recommendation as a comment headed `## Options`, leave the label and stop.
 4. Record what I decided:
