@@ -1,15 +1,15 @@
 ---
 name: issue-swarm
-description: Work several GitHub issues at once, the ones I name or the ones /survey-issues would pick. Plans them into chains by blockers and overlapping files, runs independent chains in parallel as background /issue sessions, and within a chain starts each next issue in a fresh session and worktree as soon as the previous issue's implementer returns, shipping the chain as a stack of PRs.
+description: Work several GitHub issues at once, the ones I name or the ones /survey-issues would pick. Plans them into chains by blockers and overlapping files, runs independent chains in parallel as background /issue sessions, and within a chain starts each next issue in a fresh session and worktree as soon as the previous issue's implementer returns, shipping the chain as a stack of PRs. Then watches the run and notifies me when every PR is up with its checks finished, or when a session has a problem.
 disable-model-invocation: true
-argument-hint: "[--max <n>] [<issue>...] | status [<run-id>]"
+argument-hint: "[--max <n>] [<issue>...] | status [<run-id>] | watch [<run-id>]"
 ---
 
 Arguments: `$ARGUMENTS`
 
 Plan the issues into chains and start them. Issues in different chains change different files, so they run at the same time, each in its own background session. Issues in one chain block each other or change the same files, so they run in order and ship as a stack of PRs. Each still gets a fresh `/subagent-kit:issue` session and its own worktree: the previous issue's session starts it as soon as its implementer returns, on a branch from that work, and it waits for the PR below it only before it ships.
 
-This skill plans, writes `Files:` lines, assigns the issues and starts the first session of each chain. It never builds anything itself: the sessions do that, as `SWARM.md` in the `/subagent-kit:issue` skill describes.
+This skill plans, writes `Files:` lines, assigns the issues, starts the first session of each chain and watches the run. It never builds anything itself: the sessions do that, as `SWARM.md` in the `/subagent-kit:issue` skill describes.
 
 Typing this command is my explicit request to add `Files:` lines to issue bodies, assign the issues to me and start the sessions. Confirm the plan with me once (step 3), then start it without asking again.
 
@@ -18,6 +18,8 @@ Below, `swarm.sh` means `bash <this skill's base directory>/scripts/swarm.sh`. I
 ## Status
 
 If the first argument is `status`, report a run and stop. Run `swarm.sh show <run-id>`, or with no id `swarm.sh list` and show the newest run. Print each chain on one line in order, such as `#12 shipped (PR #40) → #14 started → #17 planned`, with the reason for any stopped issue and, for a started or handed-off one, its session id with `claude attach <id>`.
+
+If it is `watch`, go straight to step 6 for that run, or with no id for the newest one. This picks the watch up again when the session that started the run has ended.
 
 ## 1. Gather
 
@@ -74,3 +76,22 @@ One block per chain: its issues in order with titles, and the session id of the 
 - `claude agents` lists the sessions; one in state `blocked` is waiting for me, at a permission prompt or a question `/subagent-kit:issue` asks. `claude attach <id>` opens one, `claude logs <id>` shows its recent output.
 - When an issue stops, its chain stops there: issues above it that have started stop before they ship and keep their work. Once the problem is fixed, `/subagent-kit:issue <n> --swarm <run-id>` picks the issue up with its place in the chain, and hands off or ships as the chain needs.
 - Any chains left for a later run, as a ready-to-run `/subagent-kit:issue-swarm <issues>` line.
+- This session now watches the run and notifies me when it finishes or has a problem. If I close it, `/subagent-kit:issue-swarm watch <run-id>` picks the watch up again.
+
+## 6. Watch
+
+Run `swarm.sh watch <run-id>` with `run_in_background`, once per run: the new one, and each run whose chain you resumed. Then end your turn. It polls the sessions, PRs and checks itself and exits only when there is news, so don't poll alongside it. When it exits, act on what it printed:
+
+- **`problem #<n> <what>`**: a session is waiting for me or died, an issue stopped or never started, or a PR has failed checks, a conflict, or was closed. Find the cause first, read-only: `claude logs <id>` for a session, `gh pr checks <pr>` and the failed run's log for checks. Then notify me and give the cause in a line or two with the command that moves it on:
+  - waiting for me: `claude attach <id>`
+  - died: `/subagent-kit:issue-swarm <n>`, which resumes its chain
+  - stopped, or never started: `/subagent-kit:issue <n> --swarm <run-id>`, once the cause is fixed
+  - failed checks or a conflict: `/subagent-kit:issue <n>`
+
+  Don't answer a session's question, restart it or fix a PR yourself unless I ask. Unless the output also says `finished`, start the watch again right away, since the other chains are still running. It doesn't repeat a problem it has reported unless that cleared and came back.
+- **`finished ok`**: every PR is open (or merged) with its checks passed, or has none. Notify me and list the PRs per chain, bottom first, saying which have no checks. Suggest `/subagent-kit:merge-doctor` when there is more than one.
+- **`finished with problems`**: nothing is left that moves without me. Notify me, and list what shipped and what didn't, with the commands above. Don't start the watch again until I have had something fixed or resumed.
+- **`timeout`**: start it again, without notifying me.
+- Anything else, such as an error: tell me the watch stopped and why.
+
+To notify me, use the `PushNotification` tool (load it with `ToolSearch` if it is deferred) with one line that leads with what I would act on, such as `Swarm: #14 is waiting for you at a permission prompt` or `Swarm done: 4 PRs up, checks passed`. If the tool isn't available, your message is the notification.

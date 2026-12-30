@@ -11,16 +11,17 @@
 #   swarm.sh resume <run> <n>            restart the dead sessions of the chain that holds issue n
 #   swarm.sh handoff <run> <n>           from issue n's worktree: make the next issue's worktree, launch it
 #   swarm.sh wait-prev <run> <n> [--timeout <seconds>]   wait until the previous issue ships (or is done) or stops
+#   swarm.sh watch <run> [--timeout <seconds>]           wait for news: new problems, or the run finishing
 #
 # A plan file is {"chains": [[12,14],[15]], "plugin_dir": "<abs path>" | null}: issues in a chain run
 # in order, chains run in parallel. State lives in <git common dir>/subagent-kit/swarm/<run>/:
 # plan.json and one <n>.json per issue, so sessions running at once never write the same file.
-# Env: SWARM_CLAUDE (the claude command, for tests; SESSIONS_CLAUDE sets the one that lists sessions), SWARM_POLL (wait-prev poll seconds, default 30),
+# Env: SWARM_CLAUDE (the claude command, for tests; SESSIONS_CLAUDE sets the one that lists sessions), SWARM_POLL (poll seconds, default 30 in wait-prev and 60 in watch),
 # SWARM_START_DELAY (seconds between launches in start, default 5).
 set -u
 
 usage() {
-  echo "usage: ${0##*/} new <plan-file> | start <run> | set <run> <n> key=value... | show <run> [<n>] | list | dump | resume <run> <n> | handoff <run> <n> | wait-prev <run> <n> [--timeout <seconds>]" >&2
+  echo "usage: ${0##*/} new <plan-file> | start <run> | set <run> <n> key=value... | show <run> [<n>] | list | dump | resume <run> <n> | handoff <run> <n> | wait-prev <run> <n> [--timeout <seconds>] | watch <run> [--timeout <seconds>]" >&2
   exit 2
 }
 
@@ -407,6 +408,55 @@ cmd_wait_prev() {
   done
 }
 
+# Polls the run's status files, sessions and PRs, and exits when there is something to tell:
+#   problem #<n> <what>     one line per problem not reported before, by this or an earlier watch
+#   finished ok | finished with problems, then a line per issue: nothing moves again without me
+#   timeout after <s>s
+# After a problem alone the run is still going: watch again. watch.jq decides what counts; what it has
+# reported is kept in the run's watch.state (not .json, which run_json would read as an issue).
+cmd_watch() {
+  [ $# -ge 1 ] || usage
+  need_run "$1"
+  local timeout=14400 poll=${SWARM_POLL:-60} run old sessions prs out n pr info
+  shift
+  if [ $# -gt 0 ]; then
+    [ $# -eq 2 ] && [ "$1" = --timeout ] || usage
+    case $2 in ''|*[!0-9]*) fail "timeout must be a number of seconds: $2" ;; esac
+    timeout=$2
+  fi
+  cd "$main" || fail "cannot enter $main"
+
+  # Keep what was reported, but count missing sessions and checks afresh: a session may just have
+  # been restarted.
+  old=$(jq -c '{reported}' "$dir/watch.state" 2>/dev/null | tr -d '\r')
+  [ -n "$old" ] || old='{}'
+  SECONDS=0
+  while :; do
+    run=$(run_json 2>/dev/null)
+    # An issue file that is briefly unreadable just means retry on the next poll.
+    if jq -e '.chains | all(.[][]; .status != null)' <<<"$run" >/dev/null 2>&1; then
+      sessions=$(bash "$here/../../survey-issues/scripts/sessions.sh" 2>/dev/null) || sessions=null
+      prs=$(jr '.chains[][] | select(.pr | type == "number") | "\(.issue) \(.pr)"' <<<"$run" \
+        | while read -r n pr; do
+            info=$(gh pr view "$pr" --json state,url,mergeable,statusCheckRollup 2>/dev/null </dev/null) || info=null
+            printf '%s\n' "$info" | jq -c --argjson n "$n" '{issue: $n, pr: .}'
+          done | jq -s .)
+      out=$(printf '%s\n' "$run" "$sessions" "$prs" "$old" | jq -n -f "$here/watch.jq") || fail "watch.jq failed"
+      old=$(jq -c .state <<<"$out" | tr -d '\r')
+      printf '%s\n' "$old" | write_atomic "$dir/watch.state"
+      if jq -e '.settled or (.news | length > 0)' <<<"$out" >/dev/null; then
+        jr '.news[], (if .settled then .summary[] else empty end)' <<<"$out"
+        return 0
+      fi
+    fi
+    if [ $SECONDS -ge "$timeout" ]; then
+      echo "timeout after ${timeout}s"
+      return 4
+    fi
+    sleep "$poll"
+  done
+}
+
 [ $# -ge 1 ] || usage
 cmd=$1
 shift
@@ -420,5 +470,6 @@ case $cmd in
   resume) cmd_resume "$@" ;;
   handoff) cmd_handoff "$@" ;;
   wait-prev) cmd_wait_prev "$@" ;;
+  watch) cmd_watch "$@" ;;
   *) usage ;;
 esac
