@@ -1,8 +1,8 @@
 ---
 name: issue
-description: Do the next step a GitHub issue's state label calls for. A ready-for-agent issue is built in its own worktree and shipped as a ready-for-review PR; triage, research, decision, info and human issues get triaged, investigated, decided with me, chased or given a runbook. Takes one issue; /issue-swarm runs several, with --swarm.
+description: Do the next step a GitHub issue's state label calls for. A ready-for-agent issue is built in its own worktree and shipped as a ready-for-review PR; triage, research, decision, info and human issues get triaged, investigated, decided with me, chased or given a runbook. Takes one issue; /issue-swarm runs several, with --swarm. With --stack, its PR goes on top of another PR, or of another issue's PR once that opens.
 disable-model-invocation: true
-argument-hint: <issue-number> [--swarm <run-id>]
+argument-hint: <issue-number> [--stack <pr-or-issue-number>] [--swarm <run-id>]
 ---
 
 Arguments: `$ARGUMENTS`
@@ -10,6 +10,8 @@ Arguments: `$ARGUMENTS`
 Every open issue carries one state label, and this command does the next step that label calls for. Below, `<n>` is the issue number from the arguments. A `ready-for-agent` issue is built and shipped as a ready-for-review pull request through sections 1 to 4, and every other state follows `STATES.md` in this skill's base directory.
 
 This command takes one issue. Given several numbers, do nothing and tell me to run `/subagent-kit:issue-swarm <numbers>`, which works out which can run in parallel and which must stack. With `--swarm <run-id>`, this session is one link of a chain `/subagent-kit:issue-swarm` planned: read `SWARM.md` in this skill's base directory before section 0, and follow it alongside the sections it changes. Without `--swarm`, don't read it.
+
+With `--stack <pr-or-issue>`, the PR goes on top of that PR, or of that issue's PR: read `STACK.md` in this skill's base directory before section 0, and follow it alongside the sections it changes. Do the same when section 1 finds an existing branch for the issue with a recorded target (`git config branch.<branch>.stack-on`) and no PR yet, even without the flag. Otherwise don't read it. `--stack` and `--swarm` don't go together, since a swarm sets its own order: given both, stop and say so.
 
 Typing this command is my explicit request to do the step the issue's state calls for: to edit issue bodies and labels, post comments, link and close issues as `STATES.md` says, and, for an issue that ships a PR, to assign it to me, commit, push, open a ready-for-review PR (not a draft) and link it into a stack. Do not ask before doing those steps. Stop and ask only where `STATES.md` says to and for the cases listed under "When to stop".
 
@@ -91,6 +93,7 @@ Stop and ask me only when:
 - shipper stops on a pre-flight problem you cannot fix yourself
 - the stack an issue has to build on has forked (see "Base branch" in section 1, step 5)
 - in a swarm, the issue below this one stopped, or rebasing onto it hits a conflict you can't settle mechanically (see `SWARM.md`)
+- with `--stack`, one of the cases `STACK.md` stops for
 
 Whenever you move a build to `needs-decision`, first post a comment headed `## Code findings` with what you learned about the code, so the next session doesn't read it all again: the relevant files and lines, data facts, and the approach so far. Post it before you ask, since the session may end there. It goes in a comment because file paths stay out of the issue body.
 
